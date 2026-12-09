@@ -1,14 +1,14 @@
 import * as admin from 'firebase-admin';
 import {FieldValue} from 'firebase-admin/firestore';
 
-import {Clue, Game, GameStatus, Room, RoomStatus, Team, TeamType, Tile, TileRole} from '../../types';
+import {BotPointer, Clue, Game, GameStatus, Room, RoomStatus, Team, TeamType, Tile, TileRole} from '../../types';
 import {AllProvidersFailedError, complete} from '../llm';
 
 import {clueChatMessage, sendSpymasterMessage} from '../message';
 
 import {botName, postChatter} from './chatter';
 import {computeGameStatus, currentTeam, guesserView, isGameOver, partitionBoard, teamObj} from './board';
-import {buildCluePrompt, buildGuessPrompt, CLUE_SCHEMA, GUESS_SCHEMA, isClueResponse, isGuessResponse} from './prompts';
+import {buildCluePrompt, buildGuessPrompt, CLUE_SCHEMA, GUESS_SCHEMA, GuessResponse, isClueResponse, isGuessResponse} from './prompts';
 
 try {
   admin.initializeApp();
@@ -40,6 +40,15 @@ function isBotId(id: string|undefined): boolean {
 /** First non-spymaster member of the team that is a bot, if any. */
 function botGuesserOf(team: Team): string|undefined {
   return (team.userIds || []).find(uid => uid !== team.spymaster && isBotId(uid));
+}
+
+/** Whether a person (not a bot) is one of the team's guessers. */
+function hasHumanGuesser(team: Team): boolean {
+  return (team.userIds || []).some(uid => uid !== team.spymaster && !isBotId(uid));
+}
+
+function revealedCount(game: Game): number {
+  return (game.tiles || []).filter(t => t.selected).length;
 }
 
 function gameHasBot(game: Game): boolean {
@@ -139,7 +148,10 @@ export async function maybeRunBot(gameId: string): Promise<void> {
           clueIsForThisTurn && latest &&
           (latest.guessesMade || []).length < latest.maxGuesses) {
         const botId = botGuesserOf(tObj);
-        if (botId) {
+        if (botId && hasHumanGuesser(tObj)) {
+          // The click belongs to the humans: the bot only points and talks.
+          acted = await doAdvise(gameId, game, team, botId);
+        } else if (botId) {
           await sleep(ACTION_DELAY_MS);
           acted = await doGuess(gameId, game, team, botId);
         }
@@ -242,20 +254,9 @@ async function doGuess(
   const remaining = clue.maxGuesses - (clue.guessesMade || []).length;
   if (remaining <= 0) return false;
 
-  const {unrevealed, revealed} = guesserView(game);
-
   let decision;
   try {
-    decision = await complete(
-        {
-          prompt: buildGuessPrompt(
-              clue.word, clue.guessCount, unrevealed, revealed,
-              (clue.guessesMade || []).map(g => g.word || ''), remaining,
-              await botName(botId)),
-          effort: 'medium',
-          schema: GUESS_SCHEMA,
-        },
-        isGuessResponse, ['anthropic', 'openai']);
+    decision = await askGuesser(game, clue, remaining, botId, false);
   } catch (e) {
     if (e instanceof AllProvidersFailedError) {
       return await passTurn(gameId, game);  // degrade to a safe pass
@@ -269,11 +270,7 @@ async function doGuess(
   }
 
   const room = await getRoom(game.roomId);
-  const idx = decision.action === 'guess' && decision.word ?
-      (game.tiles || []).findIndex(
-          t => !t.selected &&
-              (t.word || '').toUpperCase() === decision.word!.toUpperCase()) :
-      -1;
+  const idx = pickedTileIndex(game, decision);
 
   if (decision.action !== 'guess' || idx < 0) {
     return await passTurn(gameId, game, room);  // pass, or invalid word => pass
@@ -308,6 +305,82 @@ async function doGuess(
   });
   await db.collection('games').doc(gameId).update(updates);
   return true;
+}
+
+/** Ask the guesser model what it would do with the current clue. */
+async function askGuesser(
+    game: Game, clue: Clue, remaining: number, botId: string,
+    advising: boolean): Promise<GuessResponse> {
+  const {unrevealed, revealed} = guesserView(game);
+  return complete(
+      {
+        prompt: buildGuessPrompt(
+            clue.word, clue.guessCount, unrevealed, revealed,
+            (clue.guessesMade || []).map(g => g.word || ''), remaining,
+            await botName(botId), advising),
+        effort: 'medium',
+        schema: GUESS_SCHEMA,
+      },
+      isGuessResponse, ['anthropic', 'openai']);
+}
+
+/** Index of the unrevealed tile the decision names, or -1 for a pass. */
+function pickedTileIndex(game: Game, decision: GuessResponse): number {
+  if (decision.action !== 'guess' || !decision.word) return -1;
+  const word = decision.word.toUpperCase();
+  return (game.tiles || []).findIndex(
+      t => !t.selected && (t.word || '').toUpperCase() === word);
+}
+
+/**
+ * A guesser bot with human teammates never clicks or passes for them. It
+ * points instead: its pick is stored as a pointer the client draws as a named
+ * cursor over the tile, with a thought bubble explaining why. One piece of
+ * advice per board state (clue + tiles revealed), however many times the
+ * triggers fire. Returns true only if the board moved while the bot was
+ * thinking, so the drain loop comes back around for fresh advice.
+ */
+async function doAdvise(
+    gameId: string, game: Game, team: TeamType, botId: string):
+    Promise<boolean> {
+  const clueRef = await currentClueRef(gameId, team);
+  if (!clueRef) return false;
+  const clue = (await clueRef.get()).data() as Clue;
+  const remaining = clue.maxGuesses - (clue.guessesMade || []).length;
+  if (remaining <= 0) return false;
+
+  const revealed = revealedCount(game);
+  const gameRef = db.collection('games').doc(gameId);
+  const pointerRef = gameRef.collection('bot-pointers').doc(botId);
+  const previous = (await pointerRef.get()).data() as BotPointer | undefined;
+  if (previous?.clueId === clueRef.id && previous?.revealed === revealed) {
+    return false;  // already weighed in on exactly this board
+  }
+
+  let decision;
+  try {
+    decision = await askGuesser(game, clue, remaining, botId, true);
+  } catch (e) {
+    if (e instanceof AllProvidersFailedError) return false;  // stay quiet
+    throw e;
+  }
+
+  const pointer: BotPointer = {
+    userId: botId,
+    name: await botName(botId),
+    team,
+    tileIndex: pickedTileIndex(game, decision),
+    clueId: clueRef.id,
+    revealed,
+    timestamp: Date.now(),
+  };
+  await pointerRef.set(pointer);
+  await postChatter(gameId, botId, decision.say);
+
+  // A teammate may have guessed while the bot was thinking; that write's
+  // trigger lost the lock race to this run, so pick it up here.
+  const now = (await gameRef.get()).data() as Game | undefined;
+  return !!now && !isGameOver(now.status) && revealedCount(now) !== revealed;
 }
 
 async function passTurn(gameId: string, game: Game, room?: Room|null):

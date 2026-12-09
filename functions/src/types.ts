@@ -183,6 +183,21 @@ export interface BotChatter {
   id?: string;
 }
 
+// /games/{id}/bot-pointers/{botId}
+// Where a guesser bot is "pointing" when it has human teammates: it never
+// clicks for them, it hovers a cursor over the tile it would pick. Only valid
+// for the board state it was made for (clueId + revealed); the client hides
+// it as soon as either moves on. Written only by the bot Cloud Functions.
+export interface BotPointer {
+  userId: string;
+  name: string;
+  team: TeamType;
+  tileIndex: number;  // -1 when the bot would stop guessing
+  clueId: string;
+  revealed: number;  // how many tiles were revealed when the bot chose
+  timestamp: number;
+}
+
 // /users
 export interface User {
   name: string;

@@ -1,7 +1,7 @@
 import {onDocumentCreated, onDocumentUpdated} from 'firebase-functions/v2/firestore';
 
-import {Clue, Game} from '../../types';
-import {gloatOnGuess, heckleOnClue, maybeRunBot, maybeStartGameForBots} from '../../util/bots';
+import {Clue, Game, Message} from '../../types';
+import {gloatOnGuess, heckleOnClue, maybeRunBot, maybeStartGameForBots, replyInSpymasterChat} from '../../util/bots';
 import {anthropicApiKey} from '../../util/llm';
 
 // Bots are ADDED entirely client-side: Firestore rules let any signed-in user
@@ -46,6 +46,20 @@ export const onClueCreateBot = onDocumentCreated(
             event.params.gameId, event.params.clueId,
             event.data?.data() as Clue | undefined),
       ]);
+    });
+
+// A human spymaster talking in the spymaster chat gets an answer from the bot
+// spymaster across the table. Bot and server messages are ignored, so this
+// can never feed itself.
+export const onSpymasterChatCreateBot = onDocumentCreated(
+    {
+      document: 'games/{gameId}/spymaster-chat/{messageId}',
+      secrets: [anthropicApiKey],
+    },
+    async (event) => {
+      await replyInSpymasterChat(
+          event.params.gameId, event.params.messageId,
+          event.data?.data() as Message | undefined);
     });
 
 // Start the game server-side when both teams are ready and the red spymaster

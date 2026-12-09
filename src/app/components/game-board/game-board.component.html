@@ -1,6 +1,6 @@
 <div>
   <ion-grid class="grid-container" [class.greyscale]="shouldGreyscale" [class.shake]="shaking">
-    <div class="tile-container" *ngFor="let tile of tiles">
+    <div class="tile-container" *ngFor="let tile of tiles; let i = index">
       <div
         class="flip-card"
         [class.flipped]="isFlipped(tile)"
@@ -45,6 +45,16 @@
             <img class="character" [src]="getCharacterSrc(tile)" alt="" />
           </div>
         </div>
+      </div>
+
+      <!-- a bot teammate pointing at the tile it would pick -->
+      <div
+        class="bot-pointer {{ pointer.team }}"
+        *ngFor="let pointer of pointersByTile[i]; trackBy: trackPointer">
+        <span class="pointer-name">🤖 {{ pointer.name }}</span>
+        <svg class="pointer-cursor" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 2.5 L4 19.5 L8.8 15.2 L12 22 L15 20.7 L11.9 14 L18.5 14 Z" />
+        </svg>
       </div>
 
       <img class="dart" src="../../../assets/{{ tile.dartedBy === 'BLUE' ? 'blue' : 'red' }}-dart.png" *ngIf="tile.dartedBy">

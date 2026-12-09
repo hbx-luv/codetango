@@ -226,6 +226,17 @@ cd functions && npm install && npm run build
   is deliberately no cap on chain length: it's monotonic over a finite set
   of games, so it terminates on its own at any size.
 
+- **Bot talk (`functions/src/util/bots/chatter.ts`).** Guesser bots post
+  thought bubbles to `games/{id}/bot-chatter` (rendered off their avatar in
+  the team list) built only from the guesser view of the board. A guesser
+  bot with a human guesser on its team never clicks or passes: it writes a
+  pointer to `games/{id}/bot-pointers/{botId}` that the board draws as a
+  named cursor, valid only for that clue + revealed-tile count. A spymaster
+  bot never talks to operatives; it banters in the spymaster chat, only
+  with a human rival, only in reply to human messages (or a wrong guess),
+  throttled per game. Chat text is untrusted, so that prompt carries no
+  tile roles — keep it that way, and never feed chat into clue generation.
+
 - **Known open issue:** `firestore.rules` grants `allow read: if true` on
   `games/{document=**}`, and tile roles live in the game document — so
   the assassin's location is publicly readable straight from Firestore,

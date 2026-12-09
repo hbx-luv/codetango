@@ -1,8 +1,10 @@
-import {Component, EventEmitter, Input, OnChanges, Output} from '@angular/core';
+import {Component, EventEmitter, Input, OnChanges, OnDestroy, Output} from '@angular/core';
+import {Subscription} from 'rxjs';
 import {AuthService} from 'src/app/services/auth.service';
+import {BotChatterService} from 'src/app/services/bot-chatter.service';
 import {ClueService} from 'src/app/services/clue.service';
 import {GameService} from 'src/app/services/game.service';
-import {Clue, Game, GameStatus, GameType, Room, TeamType, Tile, TileRole} from '../../../../types';
+import {BotPointer, Clue, Game, GameStatus, GameType, Room, TeamType, Tile, TileRole} from '../../../../types';
 import {Sound, SoundService} from '../../services/sound.service';
 
 // pop out + hold + settle + flip; keep in sync with the tile-reveal
@@ -27,7 +29,7 @@ const CHARACTER_POOLS: {[role: string]: number} = {
   templateUrl: './game-board.component.html',
   styleUrls: ['./game-board.component.scss'],
 })
-export class GameBoardComponent implements OnChanges {
+export class GameBoardComponent implements OnChanges, OnDestroy {
   // readonly versions of the game board won't user the room
   @Input() room?: Room;
 
@@ -53,6 +55,12 @@ export class GameBoardComponent implements OnChanges {
   private lastStatus: GameStatus;
   private lastCompleted = false;
 
+  // cursors of bots pointing at the tile they'd pick, by tile index
+  pointersByTile: {[tileIndex: number]: BotPointer[]} = {};
+  private pointers: BotPointer[] = [];
+  private pointersGameId = '';
+  private pointersSub?: Subscription;
+
   // per-game character assignment; rebuilt when the game id changes
   private characterVariants?: {gameId: string, byKey: Map<string, number>};
 
@@ -65,6 +73,7 @@ export class GameBoardComponent implements OnChanges {
 
   constructor(
       private readonly authService: AuthService,
+      private readonly botChatter: BotChatterService,
       private readonly gameService: GameService,
       private readonly clueService: ClueService,
       private readonly soundService: SoundService,
@@ -84,6 +93,52 @@ export class GameBoardComponent implements OnChanges {
       }
       this.trackReveals();
     }
+
+    if ((this.game?.id ?? '') !== this.pointersGameId) {
+      this.pointersGameId = this.game?.id ?? '';
+      this.pointersSub?.unsubscribe();
+      this.pointers = [];
+      if (this.pointersGameId) {
+        this.pointersSub = this.botChatter.pointers(this.pointersGameId)
+                               .subscribe(pointers => {
+                                 this.pointers = pointers;
+                                 this.updatePointers();
+                               });
+      }
+    }
+    this.updatePointers();
+  }
+
+  /**
+   * A bot's pointer only means something for the exact board it was made
+   * for: the live clue of the team whose turn it is, with the same tiles
+   * revealed. Anything else is stale and stays hidden.
+   */
+  private updatePointers() {
+    const byTile: {[tileIndex: number]: BotPointer[]} = {};
+    const tiles = this.game?.tiles ?? [];
+    const revealed = tiles.filter(tile => tile.selected).length;
+    const turn = this.game?.status === GameStatus.REDS_TURN ? TeamType.RED :
+        this.game?.status === GameStatus.BLUES_TURN ? TeamType.BLUE : null;
+    if (turn && !this.game.completedAt && this.currentClue?.id) {
+      for (const pointer of this.pointers) {
+        const tile = tiles[pointer.tileIndex];
+        if (tile && !tile.selected && pointer.team === turn &&
+            pointer.clueId === this.currentClue.id &&
+            pointer.revealed === revealed) {
+          (byTile[pointer.tileIndex] ??= []).push(pointer);
+        }
+      }
+    }
+    this.pointersByTile = byTile;
+  }
+
+  trackPointer(_index: number, pointer: BotPointer): string {
+    return `${pointer.userId}:${pointer.timestamp}`;
+  }
+
+  ngOnDestroy() {
+    this.pointersSub?.unsubscribe();
   }
 
   /**

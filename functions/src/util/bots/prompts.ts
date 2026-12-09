@@ -123,6 +123,7 @@ export function buildGuessPrompt(
     guessesThisClue: string[],
     guessesRemaining: number,
     botName = 'the bot',
+    advising = false,
     ): string {
   const numberMeaning = clueNumber === '0' ?
       `0 means AVOID: none of your team's tiles relate to "${
@@ -154,6 +155,11 @@ How to decide:
 - Judge each tile only by its own association to the clue word. The fact that
   two board words relate to EACH OTHER tells you nothing about their team.
 
+${advising ? `
+You are ADVISING this turn: your human teammates make the actual click. Your
+pick is shown to them as your cursor hovering over that tile, so "guess" means
+"this is the tile I'd go for" and "pass" means "I'd stop guessing here".
+` : ''}
 Respond with a JSON object with exactly these keys:
 - "action": "guess" to reveal a tile, or "pass" to end the turn
 - "word": if guessing, the exact board word to reveal (must be one of the
