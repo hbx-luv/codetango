@@ -10,8 +10,8 @@ import {UtilService} from 'src/app/services/util.service';
 import {BotChatter, Game, Room, RoomStatus} from '../../../../types';
 import {RoomService} from '../../services/room.service';
 
-// A bot's thought bubble. Bubbles stack per bot (newest at the bottom, nearest
-// the avatar) and each one fades out on its own clock.
+// A bot's thought bubble. Bubbles stack below the bot's chip, newest at the
+// bottom, and each one fades and collapses on its own clock.
 interface BotBubble {
   id: string;
   text: string;
@@ -191,6 +191,11 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
   bubblesFor(userId: string): BotBubble[] {
     return this.recalled === userId ? this.recalledBubbles :
                                       (this.bubbles[userId] ?? []);
+  }
+
+  /** True while every bubble a bot has up is fading out. */
+  allLeaving(userId: string): boolean {
+    return this.bubblesFor(userId).every(bubble => bubble.leaving);
   }
 
   /** Whether the bot's faded "ghost" thought should show under its name. */

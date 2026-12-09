@@ -34,17 +34,20 @@
       (setSpymaster)="assignSpymaster(member, 'blueTeam')"
     >
     </app-user>
-    <!-- what a bot is thinking out loud; newest thought nearest the avatar -->
+    <!-- what a bot is thinking out loud; new thoughts animate in underneath -->
     <div
       class="bot-bubbles blue"
       [class.recalled]="recalled === member"
+      [class.closing]="allLeaving(member)"
       aria-live="polite"
       *ngIf="bubblesFor(member).length">
       <div
         class="bot-bubble"
         [class.leaving]="bubble.leaving"
         *ngFor="let bubble of bubblesFor(member); trackBy: trackBubble">
-        <div class="bubble-body">{{ bubble.text }}</div>
+        <div class="bubble-clip">
+          <div class="bubble-body">{{ bubble.text }}</div>
+        </div>
       </div>
     </div>
     <!-- its last thought lingers, small and faint; click to bring them back -->
@@ -93,17 +96,20 @@
       (setSpymaster)="assignSpymaster(member, 'redTeam')"
     >
     </app-user>
-    <!-- what a bot is thinking out loud; newest thought nearest the avatar -->
+    <!-- what a bot is thinking out loud; new thoughts animate in underneath -->
     <div
       class="bot-bubbles red"
       [class.recalled]="recalled === member"
+      [class.closing]="allLeaving(member)"
       aria-live="polite"
       *ngIf="bubblesFor(member).length">
       <div
         class="bot-bubble"
         [class.leaving]="bubble.leaving"
         *ngFor="let bubble of bubblesFor(member); trackBy: trackBubble">
-        <div class="bubble-body">{{ bubble.text }}</div>
+        <div class="bubble-clip">
+          <div class="bubble-body">{{ bubble.text }}</div>
+        </div>
       </div>
     </div>
     <!-- its last thought lingers, small and faint; click to bring them back -->

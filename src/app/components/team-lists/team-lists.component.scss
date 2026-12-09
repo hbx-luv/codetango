@@ -95,17 +95,18 @@
 // ---------------------------------------------------------------------------
 // Bot thought bubbles
 // ---------------------------------------------------------------------------
-// A stack that rises from the bot's avatar: the newest thought sits at the
-// bottom with a trail of thought-dots leading down to the avatar, older ones
-// get nudged upward and fade out on their own clock. Purely decorative, so it
-// never intercepts clicks on whatever it floats over.
+// A stack that hangs below the bot's chip, joined to its avatar by a trail of
+// thought-dots. It grows DOWNWARD — new thoughts animate in underneath the
+// older ones — so it can never run off the top of the screen. Each bubble
+// fades and collapses on its own clock, and the ones below glide up to close
+// the gap. Decorative: it doesn't intercept clicks on whatever it floats over.
 .bot-bubbles {
   --bubble-accent: var(--ion-color-medium);
   --bubble-bg: var(--ion-background-color, #fff);
 
   position: absolute;
   left: 50px;
-  bottom: calc(100% - 2px);
+  top: 48px;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -127,32 +128,71 @@
     pointer-events: auto;
     cursor: pointer;
   }
+
+  // thought-dots rising from the stack up to the avatar
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    box-sizing: border-box;
+    border: 1.5px solid var(--bubble-accent);
+    border-radius: 50%;
+    background: var(--bubble-bg);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+    transition: opacity 400ms ease;
+    animation: bot-bubble-dots-in 300ms ease both;
+  }
+  &::before {
+    left: 12px;
+    top: -7px;
+    width: 9px;
+    height: 9px;
+  }
+  &::after {
+    left: 6px;
+    top: -14px;
+    width: 6px;
+    height: 6px;
+  }
+
+  // the last bubbles are on their way out: let the dots go with them
+  &.closing::before,
+  &.closing::after {
+    opacity: 0;
+  }
 }
 
+// Three layers so a bubble can collapse smoothly:
+//   .bot-bubble   a one-row grid whose row animates 1fr <-> 0fr (its height),
+//                 and which carries the shadow so the clip can't cut it off
+//   .bubble-clip  hides the body as the row closes over it
+//   .bubble-body  the visible bubble; its padding, border and gap stay intact
+//                 the whole way, so nothing squashes or overlaps mid-collapse
 .bot-bubble {
-  // grid row 0fr -> 1fr lets a bubble's height animate, so the thoughts above
-  // glide up to make room instead of jumping
   display: grid;
   grid-template-rows: 1fr;
-  transform-origin: 12px 100%;
-  animation: bot-bubble-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  max-width: 100%;
+  transform-origin: 14px 0;
+  filter: drop-shadow(0 4px 9px rgba(0, 0, 0, 0.16));
+  animation: bot-bubble-in 450ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
   transition:
-    opacity 600ms ease,
-    transform 600ms ease,
-    grid-template-rows 600ms ease;
+    grid-template-rows 550ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 400ms ease,
+    transform 550ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  .bubble-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
 
   .bubble-body {
     box-sizing: border-box;
-    min-height: 0;
     margin-bottom: 6px;
     padding: 7px 12px 8px;
     border: 1.5px solid var(--bubble-accent);
     border-radius: 16px;
     background: var(--bubble-bg);
     color: var(--ion-text-color, #222);
-    box-shadow:
-      0 6px 18px rgba(0, 0, 0, 0.16),
-      0 1px 3px rgba(0, 0, 0, 0.12);
     font-size: 13px;
     font-weight: 500;
     line-height: 1.35;
@@ -160,54 +200,10 @@
     white-space: normal;
   }
 
-  // thought-dots trailing from the newest bubble down to the avatar
-  &:last-child {
-    position: relative;
-
-    &::before,
-    &::after {
-      content: '';
-      position: absolute;
-      box-sizing: border-box;
-      border: 1.5px solid var(--bubble-accent);
-      border-radius: 50%;
-      background: var(--bubble-bg);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
-    }
-    &::before {
-      left: 12px;
-      bottom: -3px;
-      width: 9px;
-      height: 9px;
-    }
-    &::after {
-      left: 6px;
-      bottom: -10px;
-      width: 6px;
-      height: 6px;
-    }
-  }
-
   &.leaving {
     grid-template-rows: 0fr;
     opacity: 0;
-    transform: translateY(-6px) scale(0.96);
-
-    .bubble-body {
-      overflow: hidden;
-      margin-bottom: 0;
-      padding-top: 0;
-      padding-bottom: 0;
-      border-width: 0;
-      transition:
-        margin 600ms ease,
-        padding 600ms ease;
-    }
-
-    &::before,
-    &::after {
-      opacity: 0;
-    }
+    transform: scale(0.96);
   }
 }
 
@@ -215,9 +211,9 @@
   from {
     grid-template-rows: 0fr;
     opacity: 0;
-    transform: translateY(8px) scale(0.7);
+    transform: translateY(-6px) scale(0.85);
   }
-  55% {
+  60% {
     grid-template-rows: 1fr;
   }
   to {
@@ -227,13 +223,24 @@
   }
 }
 
+@keyframes bot-bubble-dots-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bot-bubble {
     animation: none;
-    transition: opacity 600ms ease;
+    transition: opacity 400ms ease;
 
     &.leaving {
       transform: none;
     }
+  }
+  .bot-bubbles::before,
+  .bot-bubbles::after {
+    animation: none;
   }
 }
