@@ -51,7 +51,7 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
   // everything the bots have said this game, oldest first: the bubbles fade,
   // this scroll-back log under the teams doesn't
   chatterLog: BotChatter[] = [];
-  chatterLogOpen = true;
+  chatterLogOpen = false;
   @ViewChild('chatterLines') private chatterLines?: ElementRef<HTMLElement>;
 
   // thought bubbles currently showing, by bot user id
