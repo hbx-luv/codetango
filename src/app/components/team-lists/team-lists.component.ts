@@ -1,4 +1,4 @@
-import {Component, ElementRef, Input, OnChanges, OnDestroy, ViewChild} from '@angular/core';
+import {Component, HostListener, Input, OnChanges, OnDestroy} from '@angular/core';
 import {Subscription} from 'rxjs';
 import {AuthService} from 'src/app/services/auth.service';
 import {BotChatterService} from 'src/app/services/bot-chatter.service';
@@ -23,6 +23,9 @@ interface BotBubble {
 const MAX_BUBBLES_PER_BOT = 3;
 // Only lines this fresh are shown when the page first loads mid-game.
 const FRESH_ON_LOAD_MS = 8_000;
+// How many of a bot's past thoughts a click on its ghost brings back.
+const RECALL_COUNT = 4;
+const RECALL_TIMER = 'recall';
 // Must match the .leaving transition in the stylesheet.
 const BUBBLE_FADE_MS = 600;
 
@@ -48,11 +51,14 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
   private watchersRoomId = '';
   private watchersSub?: Subscription;
 
-  // everything the bots have said this game, oldest first: the bubbles fade,
-  // this scroll-back log under the teams doesn't
-  chatterLog: BotChatter[] = [];
-  chatterLogOpen = false;
-  @ViewChild('chatterLines') private chatterLines?: ElementRef<HTMLElement>;
+  // Everything the bots have said this game, oldest first. A bubble fades
+  // after a few seconds, but each bot's latest thought lingers as a small
+  // ghost under its name; clicking the ghost brings its recent thoughts back.
+  private chatterLog: BotChatter[] = [];
+  lastThought: {[userId: string]: string} = {};
+  // the bot whose thoughts have been clicked back into view, and its bubbles
+  recalled = '';
+  recalledBubbles: BotBubble[] = [];
 
   // thought bubbles currently showing, by bot user id
   bubbles: {[userId: string]: BotBubble[]} = {};
@@ -126,9 +132,10 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
 
     let firstBatch = true;
     this.chatterSub = this.botChatter.watch(gameId).subscribe(lines => {
-      const grew = lines.length !== this.chatterLog.length;
       this.chatterLog = lines;
-      if (grew) this.scrollChatterLog();
+      const lastThought: {[userId: string]: string} = {};
+      for (const line of lines) lastThought[line.userId] = line.text;
+      this.lastThought = lastThought;
       for (const line of lines) {
         if (this.seenChatter.has(line.id)) continue;
         this.seenChatter.add(line.id);
@@ -144,6 +151,8 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
   }
 
   private showBubble(line: BotChatter) {
+    // a fresh thought replaces the ones being looked back at
+    if (this.recalled === line.userId) this.clearRecall();
     const stack = [...(this.bubbles[line.userId] ?? [])];
     stack.push({id: line.id, text: line.text, leaving: false});
     this.bubbles = {...this.bubbles, [line.userId]: stack};
@@ -178,28 +187,46 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
     this.bubbleTimers.set(bubbleId, setTimeout(fn, ms));
   }
 
-  toggleChatterLog() {
-    this.chatterLogOpen = !this.chatterLogOpen;
-    this.scrollChatterLog();
+  /** The bubbles to draw for a bot: recalled ones if open, else live ones. */
+  bubblesFor(userId: string): BotBubble[] {
+    return this.recalled === userId ? this.recalledBubbles :
+                                      (this.bubbles[userId] ?? []);
   }
 
-  /** Keep the newest line in view (after the list has rendered it). */
-  private scrollChatterLog() {
-    setTimeout(() => {
-      const el = this.chatterLines?.nativeElement;
-      if (el) el.scrollTop = el.scrollHeight;
-    });
+  /** Whether the bot's faded "ghost" thought should show under its name. */
+  showGhost(userId: string): boolean {
+    return !!this.lastThought[userId] &&
+        (this.recalled === userId || !this.bubbles[userId]?.length);
   }
 
-  /** Team color of whoever said a line, for the log's avatars. */
-  teamColor(userId: string): string {
-    if (this.game?.blueTeam.userIds.includes(userId)) return 'blue';
-    if (this.game?.redTeam.userIds.includes(userId)) return 'red';
-    return '';
+  /** Click on a ghost: bring that bot's recent thoughts back, or put them away. */
+  toggleRecall(userId: string, event: Event) {
+    event.stopPropagation();
+    if (this.recalled === userId) {
+      this.closeRecall();
+      return;
+    }
+    this.clearRecall();
+    this.recalled = userId;
+    this.recalledBubbles =
+        this.chatterLog.filter(line => line.userId === userId)
+            .slice(-RECALL_COUNT)
+            .map(line => ({id: line.id, text: line.text, leaving: false}));
   }
 
-  trackLine(_index: number, line: BotChatter): string {
-    return line.id;
+  /** Fade the recalled thoughts back out. Any click elsewhere does this. */
+  @HostListener('document:click')
+  closeRecall() {
+    if (!this.recalled || this.recalledBubbles.some(b => b.leaving)) return;
+    this.recalledBubbles.forEach(bubble => bubble.leaving = true);
+    this.setBubbleTimer(RECALL_TIMER, BUBBLE_FADE_MS, () => this.clearRecall());
+  }
+
+  private clearRecall() {
+    clearTimeout(this.bubbleTimers.get(RECALL_TIMER));
+    this.bubbleTimers.delete(RECALL_TIMER);
+    this.recalled = '';
+    this.recalledBubbles = [];
   }
 
   private clearBubbles() {
@@ -208,6 +235,9 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
     this.seenChatter.clear();
     this.bubbles = {};
     this.chatterLog = [];
+    this.lastThought = {};
+    this.recalled = '';
+    this.recalledBubbles = [];
   }
 
   trackBubble(_index: number, bubble: BotBubble): string {

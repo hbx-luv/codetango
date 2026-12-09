@@ -23,6 +23,7 @@
 }
 .team-member {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   position: relative;
 
@@ -49,81 +50,45 @@
 }
 
 // ---------------------------------------------------------------------------
-// Bot chatter log
+// Thought ghosts
 // ---------------------------------------------------------------------------
-// The bubbles are fleeting; this is where they can be read back. Collapsible,
-// and sized so long lines wrap instead of widening the team column.
-.chatter-log {
-  margin-top: 14px;
+// Once a bot's bubble has faded, its last thought lingers under its name:
+// one small, faint, truncated line. Clicking it pops the bot's recent
+// thoughts back up as bubbles.
+.thought-ghost {
+  flex-basis: 100%;
+  // line up under the chip (past the spymaster column)
+  margin: -3px 0 3px 40px;
+  padding: 0;
   // take the column's width rather than stretching it
   width: 0;
-  min-width: 100%;
+  min-width: calc(100% - 40px);
+  max-width: 200px;
+  border: 0;
+  background: none;
+  color: var(--ion-text-color, #222);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.38;
+  cursor: pointer;
+  transition: opacity 250ms ease;
+  animation: thought-ghost-in 900ms ease both;
 
-  .chatter-title {
-    font-size: 15px;
-    height: 28px;
-    margin-bottom: 4px;
-    cursor: pointer;
-    user-select: none;
-
-    .chevron {
-      display: inline-block;
-      width: 16px;
-      opacity: 0.6;
-      transition: transform 200ms ease;
-
-      &.open {
-        transform: rotate(90deg);
-      }
-    }
-
-    .count {
-      margin-left: 8px;
-      padding: 1px 7px;
-      border-radius: 9px;
-      background: var(--ion-color-light);
-      color: var(--ion-color-medium-shade);
-      font-size: 11px;
-      font-weight: 600;
-    }
+  &:hover,
+  &:focus-visible,
+  &.active {
+    opacity: 0.85;
   }
+}
 
-  .chatter-lines {
-    max-height: 240px;
-    overflow-y: auto;
-    padding-right: 4px;
-    overscroll-behavior: contain;
-  }
-
-  .chatter-line {
-    display: flex;
-    align-items: flex-start;
-    gap: 2px;
-    margin-bottom: 4px;
-
-    app-user {
-      flex-shrink: 0;
-    }
-
-    .chatter-text {
-      flex: 1;
-      min-width: 0;
-      margin-top: 4px;
-      padding: 6px 10px;
-      border-radius: 4px 14px 14px 14px;
-      background: var(--ion-color-light);
-      color: var(--ion-text-color, #222);
-      font-size: 13px;
-      line-height: 1.35;
-      overflow-wrap: anywhere;
-    }
-
-    &.blue .chatter-text {
-      background: rgba(var(--ion-color-primary-rgb), 0.12);
-    }
-    &.red .chatter-text {
-      background: rgba(var(--ion-color-danger-rgb), 0.12);
-    }
+@keyframes thought-ghost-in {
+  from {
+    opacity: 0;
   }
 }
 
@@ -154,6 +119,13 @@
   }
   &.red {
     --bubble-accent: var(--ion-color-danger);
+  }
+
+  // Thoughts clicked back into view take clicks (any click puts them away
+  // again) so one can't fall through onto the board underneath.
+  &.recalled {
+    pointer-events: auto;
+    cursor: pointer;
   }
 }
 
