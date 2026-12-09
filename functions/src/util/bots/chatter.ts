@@ -126,6 +126,38 @@ function isSayResponse(v: unknown): v is SayResponse {
       typeof (v as Record<string, unknown>).say === 'string';
 }
 
+interface HeckleResponse {
+  // board words that could plausibly be what the clue is pointing at
+  fits: string[];
+  say: string;
+}
+
+const HECKLE_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['fits', 'say'],
+  properties: {
+    fits: {type: 'array', items: {type: 'string'}},
+    say: {type: 'string'},
+  },
+};
+
+function isHeckleResponse(v: unknown): v is HeckleResponse {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o.say === 'string' && Array.isArray(o.fits) &&
+      o.fits.every(w => typeof w === 'string');
+}
+
+/** Whether `text` names any of `words` (whole word, any case). */
+function mentionsAny(text: string, words: string[]): boolean {
+  const said = ` ${text.toUpperCase().replace(/[^A-Z0-9]+/g, ' ')} `;
+  return words.some(word => {
+    const w = word.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+    return !!w && said.includes(` ${w} `);
+  });
+}
+
 /** Generate one banter line and post it under a deterministic doc id. */
 async function banter(
     gameId: string, botId: string, docId: string,
@@ -174,19 +206,42 @@ It's the ${clueTeam} team's turn. Their spymaster just gave them the clue
 
 Unrevealed words on the board: ${words.join(', ')}
 
-Write ONE short line that pops up as a thought bubble next to your avatar for
-everyone in the game to see. Pick whichever is funnier right now:
+Step 1 - fill in "fits": list EVERY unrevealed word that has any plausible
+connection to their clue, even a loose, punny or far-fetched one. Be generous:
+when in doubt, include the word.
+
+Step 2 - write "say": ONE short line that pops up as a thought bubble next to
+your avatar for everyone in the game to see. Pick whichever is funnier:
 - Trash talk: playfully roast the clue or the ${clueTeam} team's chances.
-- Astroturf: play oh-so-helpful and confidently nudge the ${clueTeam} team
-  toward a board word you think is a BAD fit for their clue. Keep it
-  tongue-in-cheek - the kind of shameless misdirection friends try across the
-  table.
+- Astroturf: play oh-so-helpful and confidently push the ${clueTeam} team
+  toward a board word that has NOTHING to do with their clue, with a
+  ridiculous straight-faced justification. Shameless, tongue-in-cheek
+  misdirection, the kind friends try across the table.
+
+Hard rule: "say" must not mention ANY word you listed in "fits". You are on the
+other team - never point them at a word that could actually be right, not even
+to dismiss it or joke about it.
 
 Style:${SAY_STYLE}
 
-Respond with only a JSON object with exactly one key, "say" (string).
+Respond with only a JSON object with exactly two keys: "fits" (array of
+strings) and "say" (string).
 `;
-    await banter(gameId, botId, `heckle_${clueId}`, prompt);
+    const ref = db.collection('games').doc(gameId).collection(CHATTER_COLLECTION)
+                    .doc(`heckle_${clueId}`);
+    if ((await ref.get()).exists) return;  // redelivered trigger
+    const {fits, say} = await complete(
+        {prompt, schema: HECKLE_SCHEMA, model: BANTER_MODEL}, isHeckleResponse,
+        ['anthropic']);
+    // The bot is role-blind, so it can't know which tiles are really theirs —
+    // but it must never hand the other team a word that plausibly fits their
+    // clue. Enforced here rather than trusted to the model: a line naming any
+    // such word is dropped.
+    if (mentionsAny(say, fits)) {
+      console.log('bot heckle dropped: it named a word that fits the clue');
+      return;
+    }
+    await postChatter(gameId, botId, say, ref.id);
   } catch (e) {
     console.warn('bot heckle skipped', e instanceof Error ? e.message : e);
   }
