@@ -127,17 +127,20 @@ function isSayResponse(v: unknown): v is SayResponse {
 }
 
 interface HeckleResponse {
-  // board words that could plausibly be what the clue is pointing at
-  fits: string[];
+  // board words the bot genuinely thinks the clue is pointing at
+  picks: string[];
+  // the plausible-but-not-its-pick word it is pushing, if it's astroturfing
+  decoy?: string;
   say: string;
 }
 
 const HECKLE_SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['fits', 'say'],
+  required: ['picks', 'decoy', 'say'],
   properties: {
-    fits: {type: 'array', items: {type: 'string'}},
+    picks: {type: 'array', items: {type: 'string'}},
+    decoy: {type: 'string'},
     say: {type: 'string'},
   },
 };
@@ -145,8 +148,9 @@ const HECKLE_SCHEMA: Record<string, unknown> = {
 function isHeckleResponse(v: unknown): v is HeckleResponse {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
-  return typeof o.say === 'string' && Array.isArray(o.fits) &&
-      o.fits.every(w => typeof w === 'string');
+  return typeof o.say === 'string' && Array.isArray(o.picks) &&
+      o.picks.every(w => typeof w === 'string') &&
+      (o.decoy === undefined || typeof o.decoy === 'string');
 }
 
 /** Whether `text` names any of `words` (whole word, any case). */
@@ -206,39 +210,41 @@ It's the ${clueTeam} team's turn. Their spymaster just gave them the clue
 
 Unrevealed words on the board: ${words.join(', ')}
 
-Step 1 - fill in "fits": list EVERY unrevealed word that has any plausible
-connection to their clue, even a loose, punny or far-fetched one. Be generous:
-when in doubt, include the word.
+Step 1 - fill in "picks": the unrevealed words you would GENUINELY guess for
+this clue if it were yours - every word you think it is really pointing at,
+best first. Include any word you'd seriously consider.
 
 Step 2 - write "say": ONE short line that pops up as a thought bubble next to
 your avatar for everyone in the game to see. Pick whichever is funnier:
-- Trash talk: playfully roast the clue or the ${clueTeam} team's chances.
-- Astroturf: play oh-so-helpful and confidently push the ${clueTeam} team
-  toward a board word that has NOTHING to do with their clue, with a
-  ridiculous straight-faced justification. Shameless, tongue-in-cheek
-  misdirection, the kind friends try across the table.
+- Astroturf: play oh-so-helpful and nudge the ${clueTeam} team toward a DECOY:
+  a board word that is NOT in your picks but has a real, if stretchy, link to
+  their clue. Sell it with a goofy-but-kinda-makes-sense reason - the goal is
+  to plant a flicker of doubt ("wait... could that be it?"), not an obviously
+  absurd suggestion. Put the decoy word in "decoy".
+- Trash talk: playfully roast the clue or the ${clueTeam} team's chances, and
+  leave "decoy" empty.
 
-Hard rule: "say" must not mention ANY word you listed in "fits". You are on the
-other team - never point them at a word that could actually be right, not even
-to dismiss it or joke about it.
+Hard rule: "say" must not mention ANY word from "picks". You are on the other
+team - never point them at a word you actually believe is right, not even to
+dismiss it or joke about it.
 
 Style:${SAY_STYLE}
 
-Respond with only a JSON object with exactly two keys: "fits" (array of
-strings) and "say" (string).
+Respond with only a JSON object with exactly three keys: "picks" (array of
+strings), "decoy" (string, may be empty) and "say" (string).
 `;
     const ref = db.collection('games').doc(gameId).collection(CHATTER_COLLECTION)
                     .doc(`heckle_${clueId}`);
     if ((await ref.get()).exists) return;  // redelivered trigger
-    const {fits, say} = await complete(
+    const {picks, decoy, say} = await complete(
         {prompt, schema: HECKLE_SCHEMA, model: BANTER_MODEL}, isHeckleResponse,
         ['anthropic']);
-    // The bot is role-blind, so it can't know which tiles are really theirs —
-    // but it must never hand the other team a word that plausibly fits their
-    // clue. Enforced here rather than trusted to the model: a line naming any
-    // such word is dropped.
-    if (mentionsAny(say, fits)) {
-      console.log('bot heckle dropped: it named a word that fits the clue');
+    // The bot is role-blind, so it can't know which tiles are really theirs.
+    // Its decoys are meant to be plausible, but never the words it would
+    // itself guess. Enforced here rather than trusted to the model: a line
+    // naming any of its real picks is dropped.
+    if (mentionsAny(say, picks) || mentionsAny(decoy ?? '', picks)) {
+      console.log('bot heckle dropped: it named one of its real picks');
       return;
     }
     await postChatter(gameId, botId, say, ref.id);
