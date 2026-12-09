@@ -171,6 +171,18 @@ export interface Guess {
   tile: Tile;
 }
 
+// /games/{id}/bot-chatter
+// A line a bot guesser "thinks out loud": shown as a thought bubble off the
+// bot's avatar in the team list. Written only by the bot Cloud Functions.
+export interface BotChatter {
+  userId: string;  // the bot speaking
+  text: string;
+  timestamp: number;
+
+  // client fields
+  id?: string;
+}
+
 // /users
 export interface User {
   name: string;

@@ -24,6 +24,7 @@
 .team-member {
   display: flex;
   align-items: center;
+  position: relative;
 
   .spy {
     width: 32px;
@@ -44,5 +45,144 @@
   .spectator {
     transform: scale(0.9);
     transform-origin: left center;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bot thought bubbles
+// ---------------------------------------------------------------------------
+// A stack that rises from the bot's avatar: the newest thought sits at the
+// bottom with a trail of thought-dots leading down to the avatar, older ones
+// get nudged upward and fade out on their own clock. Purely decorative, so it
+// never intercepts clicks on whatever it floats over.
+.bot-bubbles {
+  --bubble-accent: var(--ion-color-medium);
+  --bubble-bg: var(--ion-background-color, #fff);
+
+  position: absolute;
+  left: 50px;
+  bottom: calc(100% - 2px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  max-width: min(250px, 70vw);
+  pointer-events: none;
+
+  &.blue {
+    --bubble-accent: var(--ion-color-primary);
+  }
+  &.red {
+    --bubble-accent: var(--ion-color-danger);
+  }
+}
+
+.bot-bubble {
+  // grid row 0fr -> 1fr lets a bubble's height animate, so the thoughts above
+  // glide up to make room instead of jumping
+  display: grid;
+  grid-template-rows: 1fr;
+  transform-origin: 12px 100%;
+  animation: bot-bubble-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transition:
+    opacity 600ms ease,
+    transform 600ms ease,
+    grid-template-rows 600ms ease;
+
+  .bubble-body {
+    box-sizing: border-box;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 7px 12px 8px;
+    border: 1.5px solid var(--bubble-accent);
+    border-radius: 16px;
+    background: var(--bubble-bg);
+    color: var(--ion-text-color, #222);
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.16),
+      0 1px 3px rgba(0, 0, 0, 0.12);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  // thought-dots trailing from the newest bubble down to the avatar
+  &:last-child {
+    position: relative;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+      box-sizing: border-box;
+      border: 1.5px solid var(--bubble-accent);
+      border-radius: 50%;
+      background: var(--bubble-bg);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+    }
+    &::before {
+      left: 12px;
+      bottom: -3px;
+      width: 9px;
+      height: 9px;
+    }
+    &::after {
+      left: 6px;
+      bottom: -10px;
+      width: 6px;
+      height: 6px;
+    }
+  }
+
+  &.leaving {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+
+    .bubble-body {
+      overflow: hidden;
+      margin-bottom: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      border-width: 0;
+      transition:
+        margin 600ms ease,
+        padding 600ms ease;
+    }
+
+    &::before,
+    &::after {
+      opacity: 0;
+    }
+  }
+}
+
+@keyframes bot-bubble-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(8px) scale(0.7);
+  }
+  55% {
+    grid-template-rows: 1fr;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-bubble {
+    animation: none;
+    transition: opacity 600ms ease;
+
+    &.leaving {
+      transform: none;
+    }
   }
 }

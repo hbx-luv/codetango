@@ -1,13 +1,30 @@
 import {Component, Input, OnChanges, OnDestroy} from '@angular/core';
 import {Subscription} from 'rxjs';
 import {AuthService} from 'src/app/services/auth.service';
+import {BotChatterService} from 'src/app/services/bot-chatter.service';
 import {BotService} from 'src/app/services/bot.service';
 import {GameService} from 'src/app/services/game.service';
 import {RoomPresenceService, RoomWatchers} from 'src/app/services/room-presence.service';
 import {UtilService} from 'src/app/services/util.service';
 
-import {Game, Room, RoomStatus} from '../../../../types';
+import {BotChatter, Game, Room, RoomStatus} from '../../../../types';
 import {RoomService} from '../../services/room.service';
+
+// A bot's thought bubble. Bubbles stack per bot (newest at the bottom, nearest
+// the avatar) and each one fades out on its own clock.
+interface BotBubble {
+  id: string;
+  text: string;
+  leaving: boolean;
+}
+
+// Most bubbles one bot can have up at once; a newer thought pushes the oldest
+// out early.
+const MAX_BUBBLES_PER_BOT = 3;
+// Only lines this fresh are shown when the page first loads mid-game.
+const FRESH_ON_LOAD_MS = 8_000;
+// Must match the .leaving transition in the stylesheet.
+const BUBBLE_FADE_MS = 600;
 
 @Component({
   standalone: false,
@@ -31,8 +48,16 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
   private watchersRoomId = '';
   private watchersSub?: Subscription;
 
+  // thought bubbles currently showing, by bot user id
+  bubbles: {[userId: string]: BotBubble[]} = {};
+  private chatterGameId = '';
+  private chatterSub?: Subscription;
+  private seenChatter = new Set<string>();
+  private bubbleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
   constructor(
       private readonly authService: AuthService,
+      private readonly botChatter: BotChatterService,
       private readonly botService: BotService,
       private readonly gameService: GameService,
       private readonly roomService: RoomService,
@@ -49,6 +74,10 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
                                this.watchers = watchers;
                                this.updateSpectators();
                              });
+    }
+
+    if ((this.game?.id ?? '') !== this.chatterGameId) {
+      this.watchChatter(this.game?.id ?? '');
     }
 
     // team changes (a spectator joins / a player is removed) must refilter
@@ -82,8 +111,79 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
          this.game.redTeam.userIds.includes(userId));
   }
 
+  /** Follow the bots' chatter for a game, dropping any bubbles still up. */
+  private watchChatter(gameId: string) {
+    this.chatterGameId = gameId;
+    this.chatterSub?.unsubscribe();
+    this.clearBubbles();
+    if (!gameId) return;
+
+    let firstBatch = true;
+    this.chatterSub = this.botChatter.watch(gameId).subscribe(lines => {
+      for (const line of lines) {
+        if (this.seenChatter.has(line.id)) continue;
+        this.seenChatter.add(line.id);
+        // history from before the page opened stays quiet, unless it's so
+        // recent that the bot is effectively still saying it
+        if (firstBatch && Date.now() - line.timestamp > FRESH_ON_LOAD_MS) {
+          continue;
+        }
+        this.showBubble(line);
+      }
+      firstBatch = false;
+    });
+  }
+
+  private showBubble(line: BotChatter) {
+    const stack = [...(this.bubbles[line.userId] ?? [])];
+    stack.push({id: line.id, text: line.text, leaving: false});
+    this.bubbles = {...this.bubbles, [line.userId]: stack};
+
+    // too chatty: usher the oldest thoughts out to make room
+    const staying = stack.filter(bubble => !bubble.leaving);
+    staying.slice(0, Math.max(0, staying.length - MAX_BUBBLES_PER_BOT))
+        .forEach(bubble => this.dismissBubble(line.userId, bubble.id));
+
+    // long enough to read, longer for longer thoughts
+    const holdMs = Math.min(13_000, Math.max(7_000, 5_000 + line.text.length * 60));
+    this.setBubbleTimer(
+        line.id, holdMs, () => this.dismissBubble(line.userId, line.id));
+  }
+
+  /** Fade a bubble out, then remove it once the fade has finished. */
+  private dismissBubble(userId: string, bubbleId: string) {
+    const bubble = this.bubbles[userId]?.find(b => b.id === bubbleId);
+    if (!bubble || bubble.leaving) return;
+    bubble.leaving = true;
+    this.setBubbleTimer(bubbleId, BUBBLE_FADE_MS, () => {
+      this.bubbleTimers.delete(bubbleId);
+      this.bubbles = {
+        ...this.bubbles,
+        [userId]: (this.bubbles[userId] ?? []).filter(b => b.id !== bubbleId),
+      };
+    });
+  }
+
+  private setBubbleTimer(bubbleId: string, ms: number, fn: () => void) {
+    clearTimeout(this.bubbleTimers.get(bubbleId));
+    this.bubbleTimers.set(bubbleId, setTimeout(fn, ms));
+  }
+
+  private clearBubbles() {
+    this.bubbleTimers.forEach(timer => clearTimeout(timer));
+    this.bubbleTimers.clear();
+    this.seenChatter.clear();
+    this.bubbles = {};
+  }
+
+  trackBubble(_index: number, bubble: BotBubble): string {
+    return bubble.id;
+  }
+
   ngOnDestroy() {
     this.watchersSub?.unsubscribe();
+    this.chatterSub?.unsubscribe();
+    this.clearBubbles();
   }
 
   get loggedInAndInRoom(): boolean {

@@ -34,6 +34,15 @@
       (setSpymaster)="assignSpymaster(member, 'blueTeam')"
     >
     </app-user>
+    <!-- what a bot is thinking out loud; newest thought nearest the avatar -->
+    <div class="bot-bubbles blue" aria-live="polite" *ngIf="bubbles[member]?.length">
+      <div
+        class="bot-bubble"
+        [class.leaving]="bubble.leaving"
+        *ngFor="let bubble of bubbles[member]; trackBy: trackBubble">
+        <div class="bubble-body">{{ bubble.text }}</div>
+      </div>
+    </div>
   </div>
   <h3 class="team-title">
     <div class="team-score red" *ngIf="showScore" tooltip="Remaining agents to find">
@@ -70,6 +79,15 @@
       (setSpymaster)="assignSpymaster(member, 'redTeam')"
     >
     </app-user>
+    <!-- what a bot is thinking out loud; newest thought nearest the avatar -->
+    <div class="bot-bubbles red" aria-live="polite" *ngIf="bubbles[member]?.length">
+      <div
+        class="bot-bubble"
+        [class.leaving]="bubble.leaving"
+        *ngFor="let bubble of bubbles[member]; trackBy: trackBubble">
+        <div class="bubble-body">{{ bubble.text }}</div>
+      </div>
+    </div>
   </div>
   <div class="spectators" *ngIf="spectatorIds.length || anonymousWatchers">
     <h3 class="team-title spectator-title">Spectators</h3>

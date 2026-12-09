@@ -1,5 +1,7 @@
 import {CodenamesClueResponse} from '../../types';
 
+import {SAY_STYLE} from './chatter';
+
 // ---------- Spymaster (clue) ----------
 
 export const CLUE_SCHEMA: Record<string, unknown> = {
@@ -80,16 +82,19 @@ export interface GuessResponse {
   action: 'guess'|'pass';
   word?: string;
   reason?: string;
+  // what the bot thinks out loud; shown as a thought bubble off its avatar
+  say?: string;
 }
 
 export const GUESS_SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['action', 'reason'],
+  required: ['action', 'reason', 'say'],
   properties: {
     action: {type: 'string', enum: ['guess', 'pass']},
     word: {type: 'string'},
     reason: {type: 'string'},
+    say: {type: 'string'},
   },
 };
 
@@ -98,6 +103,9 @@ export function isGuessResponse(v: unknown): v is GuessResponse {
   const o = v as Record<string, unknown>;
   if (o.action !== 'guess' && o.action !== 'pass') return false;
   if (o.action === 'guess' && typeof o.word !== 'string') return false;
+  // `say` is flavor: validated leniently so a provider that omits it (the
+  // OpenAI fallback has no schema) still gets to make its move.
+  if (o.say !== undefined && typeof o.say !== 'string') return false;
   return typeof o.reason === 'string';
 }
 
@@ -114,6 +122,7 @@ export function buildGuessPrompt(
     revealed: string[],
     guessesThisClue: string[],
     guessesRemaining: number,
+    botName = 'the bot',
     ): string {
   const numberMeaning = clueNumber === '0' ?
       `0 means AVOID: none of your team's tiles relate to "${
@@ -122,7 +131,7 @@ export function buildGuessPrompt(
       'unlimited guesses toward the clue' :
       `about ${clueNumber} of your team's tiles relate to "${clueWord}"`;
   return `
-You are an expert operative (guesser) in the word game Codenames. You see ONLY
+You are "${botName}", an expert operative (guesser) in the word game Codenames. You see ONLY
 the words on the board and the clue - you do NOT know which tiles belong to
 which team. Guess purely by word-association with the clue.
 
@@ -150,6 +159,10 @@ Respond with a JSON object with exactly these keys:
 - "word": if guessing, the exact board word to reveal (must be one of the
   unrevealed tiles above). Omit or leave empty when passing.
 - "reason": one short sentence explaining your choice.
+- "say": what you think out loud as you make this move. It pops up as a
+  thought bubble next to your avatar for everyone in the game to see. Let your
+  teammates in on your thinking - why this word, or why you're bailing out -
+  and feel free to throw a little swagger at the other team. Style:${SAY_STYLE}
 Respond with only the JSON object and nothing else.
 `;
 }

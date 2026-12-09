@@ -6,6 +6,7 @@ import {AllProvidersFailedError, complete} from '../llm';
 
 import {clueChatMessage, sendSpymasterMessage} from '../message';
 
+import {botName, postChatter} from './chatter';
 import {computeGameStatus, currentTeam, guesserView, isGameOver, partitionBoard, teamObj} from './board';
 import {buildCluePrompt, buildGuessPrompt, CLUE_SCHEMA, GUESS_SCHEMA, isClueResponse, isGuessResponse} from './prompts';
 
@@ -24,6 +25,9 @@ const db = admin.firestore();
 const LEASE_MS = 90_000;
 const DRAIN_DEADLINE_MS = 240_000;
 const ACTION_DELAY_MS = 1_500;
+// Beat between a guesser bot's thought bubble and the move it explains, so
+// the bubble lands first.
+const SAY_LEAD_MS = 700;
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -246,7 +250,8 @@ async function doGuess(
         {
           prompt: buildGuessPrompt(
               clue.word, clue.guessCount, unrevealed, revealed,
-              (clue.guessesMade || []).map(g => g.word || ''), remaining),
+              (clue.guessesMade || []).map(g => g.word || ''), remaining,
+              await botName(botId)),
           effort: 'medium',
           schema: GUESS_SCHEMA,
         },
@@ -256,6 +261,11 @@ async function doGuess(
       return await passTurn(gameId, game);  // degrade to a safe pass
     }
     throw e;
+  }
+
+  // Think out loud before moving (never throws; chatter can't stall a move).
+  if (await postChatter(gameId, botId, decision.say)) {
+    await sleep(SAY_LEAD_MS);
   }
 
   const room = await getRoom(game.roomId);

@@ -1,6 +1,7 @@
 import {onDocumentCreated, onDocumentUpdated} from 'firebase-functions/v2/firestore';
 
-import {maybeRunBot, maybeStartGameForBots} from '../../util/bots';
+import {Clue, Game} from '../../types';
+import {gloatOnGuess, heckleOnClue, maybeRunBot, maybeStartGameForBots} from '../../util/bots';
 import {anthropicApiKey} from '../../util/llm';
 
 // Bots are ADDED entirely client-side: Firestore rules let any signed-in user
@@ -20,10 +21,18 @@ import {anthropicApiKey} from '../../util/llm';
 export const onGameUpdateBot = onDocumentUpdated(
     {document: 'games/{gameId}', secrets: [anthropicApiKey], timeoutSeconds: 300},
     async (event) => {
-      await maybeRunBot(event.params.gameId);
+      // Alongside the bot's own moves, a guesser bot may gloat about the other
+      // team's wrong guess. Chatter never throws and takes no lock.
+      await Promise.all([
+        maybeRunBot(event.params.gameId),
+        gloatOnGuess(
+            event.params.gameId, event.data?.before.data() as Game | undefined,
+            event.data?.after.data() as Game | undefined),
+      ]);
     });
 
-// A freshly posted clue is the signal for a bot guesser to start guessing.
+// A freshly posted clue is the signal for a bot guesser to start guessing —
+// and for a guesser bot on the other team to heckle it.
 export const onClueCreateBot = onDocumentCreated(
     {
       document: 'games/{gameId}/clues/{clueId}',
@@ -31,7 +40,12 @@ export const onClueCreateBot = onDocumentCreated(
       timeoutSeconds: 300,
     },
     async (event) => {
-      await maybeRunBot(event.params.gameId);
+      await Promise.all([
+        maybeRunBot(event.params.gameId),
+        heckleOnClue(
+            event.params.gameId, event.params.clueId,
+            event.data?.data() as Clue | undefined),
+      ]);
     });
 
 // Start the game server-side when both teams are ready and the red spymaster
