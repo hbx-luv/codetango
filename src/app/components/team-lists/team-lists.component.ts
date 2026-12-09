@@ -200,8 +200,10 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
 
   /** Whether the bot's faded "ghost" thought should show under its name. */
   showGhost(userId: string): boolean {
+    // it reappears as the last live bubble starts folding back into it
+    const live = this.bubbles[userId] ?? [];
     return !!this.lastThought[userId] &&
-        (this.recalled === userId || !this.bubbles[userId]?.length);
+        (this.recalled === userId || live.every(bubble => bubble.leaving));
   }
 
   /** Click on a ghost: bring that bot's recent thoughts back, or put them away. */

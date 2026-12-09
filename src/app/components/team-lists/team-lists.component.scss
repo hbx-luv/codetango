@@ -77,7 +77,7 @@
   opacity: 0.38;
   cursor: pointer;
   transition: opacity 250ms ease;
-  animation: thought-ghost-in 900ms ease both;
+  animation: thought-ghost-in 700ms ease backwards;
 
   &:hover,
   &:focus-visible,
@@ -140,7 +140,7 @@
     background: var(--bubble-bg);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
     transition: opacity 400ms ease;
-    animation: bot-bubble-dots-in 300ms ease both;
+    animation: bot-bubble-dots-in 300ms ease backwards;
   }
   &::before {
     left: 12px;
@@ -172,13 +172,17 @@
   display: grid;
   grid-template-rows: 1fr;
   max-width: 100%;
-  transform-origin: 14px 0;
+  // shrink toward the top-left corner: that's where the bot's ghost line sits
+  transform-origin: 0 0;
   filter: drop-shadow(0 4px 9px rgba(0, 0, 0, 0.16));
-  animation: bot-bubble-in 450ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+  // `backwards`, never `forwards`/`both`: a filled animation keeps holding
+  // opacity, transform and the grid row at their final keyframe, which
+  // overrides .leaving and turns the fade-out into an abrupt disappearance.
+  animation: bot-bubble-in 450ms cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
   transition:
-    grid-template-rows 550ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 400ms ease,
-    transform 550ms cubic-bezier(0.4, 0, 0.2, 1);
+    grid-template-rows 600ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 500ms ease,
+    transform 600ms cubic-bezier(0.4, 0, 0.2, 1);
 
   .bubble-clip {
     min-height: 0;
@@ -200,10 +204,11 @@
     white-space: normal;
   }
 
+  // fade, shrink and fold up toward the ghost line under the bot's name
   &.leaving {
     grid-template-rows: 0fr;
     opacity: 0;
-    transform: scale(0.96);
+    transform: translate(-8px, -6px) scale(0.45);
   }
 }
 
