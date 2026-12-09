@@ -6,27 +6,23 @@ import {
   limitToLast,
   orderBy,
   query,
-  where,
 } from '@angular/fire/firestore';
 import {Observable} from 'rxjs';
 import {BotChatter, BotPointer} from 'types';
 
-// Only recent lines matter (bubbles fade within seconds). The window is far
-// wider than a bubble's life so a client whose clock runs ahead of the
-// server's still receives new lines.
-const RECENT_WINDOW_MS = 5 * 60 * 1000;
+// Plenty for a whole game; the team list keeps these as a scroll-back log.
+const MAX_LINES = 150;
 
 @Injectable({providedIn: 'root'})
 export class BotChatterService {
   constructor(private readonly firestore: Firestore) {}
 
-  /** Live feed of the latest things bots have "thought out loud" in a game. */
+  /** Live feed of everything bots have "thought out loud" in a game. */
   watch(gameId: string): Observable<BotChatter[]> {
     const q = query(
         collection(this.firestore, 'games', gameId, 'bot-chatter'),
-        where('timestamp', '>', Date.now() - RECENT_WINDOW_MS),
         orderBy('timestamp', 'asc'),
-        limitToLast(20),
+        limitToLast(MAX_LINES),
     );
     return collectionData(q, {idField: 'id'}) as Observable<BotChatter[]>;
   }

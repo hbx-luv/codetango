@@ -49,6 +49,85 @@
 }
 
 // ---------------------------------------------------------------------------
+// Bot chatter log
+// ---------------------------------------------------------------------------
+// The bubbles are fleeting; this is where they can be read back. Collapsible,
+// and sized so long lines wrap instead of widening the team column.
+.chatter-log {
+  margin-top: 14px;
+  // take the column's width rather than stretching it
+  width: 0;
+  min-width: 100%;
+
+  .chatter-title {
+    font-size: 15px;
+    height: 28px;
+    margin-bottom: 4px;
+    cursor: pointer;
+    user-select: none;
+
+    .chevron {
+      display: inline-block;
+      width: 16px;
+      opacity: 0.6;
+      transition: transform 200ms ease;
+
+      &.open {
+        transform: rotate(90deg);
+      }
+    }
+
+    .count {
+      margin-left: 8px;
+      padding: 1px 7px;
+      border-radius: 9px;
+      background: var(--ion-color-light);
+      color: var(--ion-color-medium-shade);
+      font-size: 11px;
+      font-weight: 600;
+    }
+  }
+
+  .chatter-lines {
+    max-height: 240px;
+    overflow-y: auto;
+    padding-right: 4px;
+    overscroll-behavior: contain;
+  }
+
+  .chatter-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 4px;
+
+    app-user {
+      flex-shrink: 0;
+    }
+
+    .chatter-text {
+      flex: 1;
+      min-width: 0;
+      margin-top: 4px;
+      padding: 6px 10px;
+      border-radius: 4px 14px 14px 14px;
+      background: var(--ion-color-light);
+      color: var(--ion-text-color, #222);
+      font-size: 13px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    &.blue .chatter-text {
+      background: rgba(var(--ion-color-primary-rgb), 0.12);
+    }
+    &.red .chatter-text {
+      background: rgba(var(--ion-color-danger-rgb), 0.12);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Bot thought bubbles
 // ---------------------------------------------------------------------------
 // A stack that rises from the bot's avatar: the newest thought sits at the

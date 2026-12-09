@@ -1,4 +1,4 @@
-import {Component, Input, OnChanges, OnDestroy} from '@angular/core';
+import {Component, ElementRef, Input, OnChanges, OnDestroy, ViewChild} from '@angular/core';
 import {Subscription} from 'rxjs';
 import {AuthService} from 'src/app/services/auth.service';
 import {BotChatterService} from 'src/app/services/bot-chatter.service';
@@ -47,6 +47,12 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
   private watchers: RoomWatchers = {userIds: [], anonymous: 0};
   private watchersRoomId = '';
   private watchersSub?: Subscription;
+
+  // everything the bots have said this game, oldest first: the bubbles fade,
+  // this scroll-back log under the teams doesn't
+  chatterLog: BotChatter[] = [];
+  chatterLogOpen = true;
+  @ViewChild('chatterLines') private chatterLines?: ElementRef<HTMLElement>;
 
   // thought bubbles currently showing, by bot user id
   bubbles: {[userId: string]: BotBubble[]} = {};
@@ -120,6 +126,9 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
 
     let firstBatch = true;
     this.chatterSub = this.botChatter.watch(gameId).subscribe(lines => {
+      const grew = lines.length !== this.chatterLog.length;
+      this.chatterLog = lines;
+      if (grew) this.scrollChatterLog();
       for (const line of lines) {
         if (this.seenChatter.has(line.id)) continue;
         this.seenChatter.add(line.id);
@@ -169,11 +178,36 @@ export class TeamListsComponent implements OnChanges, OnDestroy {
     this.bubbleTimers.set(bubbleId, setTimeout(fn, ms));
   }
 
+  toggleChatterLog() {
+    this.chatterLogOpen = !this.chatterLogOpen;
+    this.scrollChatterLog();
+  }
+
+  /** Keep the newest line in view (after the list has rendered it). */
+  private scrollChatterLog() {
+    setTimeout(() => {
+      const el = this.chatterLines?.nativeElement;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  }
+
+  /** Team color of whoever said a line, for the log's avatars. */
+  teamColor(userId: string): string {
+    if (this.game?.blueTeam.userIds.includes(userId)) return 'blue';
+    if (this.game?.redTeam.userIds.includes(userId)) return 'red';
+    return '';
+  }
+
+  trackLine(_index: number, line: BotChatter): string {
+    return line.id;
+  }
+
   private clearBubbles() {
     this.bubbleTimers.forEach(timer => clearTimeout(timer));
     this.bubbleTimers.clear();
     this.seenChatter.clear();
     this.bubbles = {};
+    this.chatterLog = [];
   }
 
   trackBubble(_index: number, bubble: BotBubble): string {

@@ -102,4 +102,30 @@
       </ion-chip>
     </div>
   </div>
+
+  <!-- scroll-back of everything the bots have said this game -->
+  <div class="chatter-log" *ngIf="chatterLog.length">
+    <h3
+      class="team-title chatter-title"
+      role="button"
+      [attr.aria-expanded]="chatterLogOpen"
+      (click)="toggleChatterLog()">
+      <span class="chevron" [class.open]="chatterLogOpen">▸</span>
+      Bot chatter
+      <span class="count">{{ chatterLog.length }}</span>
+    </h3>
+    <div class="chatter-lines" #chatterLines *ngIf="chatterLogOpen">
+      <div
+        class="chatter-line {{ teamColor(line.userId) }}"
+        *ngFor="let line of chatterLog; trackBy: trackLine">
+        <app-user
+          [userId]="line.userId"
+          [color]="teamColor(line.userId)"
+          [showUserName]="false"
+          [navToScorecard]="false">
+        </app-user>
+        <span class="chatter-text">{{ line.text }}</span>
+      </div>
+    </div>
+  </div>
 </div>
